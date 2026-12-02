@@ -1,0 +1,552 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Eco-Punto Verde | Puente Río Chanchas - Visor 3D Interactivo</title>
+  <style>
+    :root {
+      --bg-dark: #0f1419;
+      --panel-bg: rgba(18, 25, 33, 0.9);
+      --accent: #2ecc71;
+      --text-main: #f1f5f9;
+      --text-muted: #94a3b8;
+      --border: rgba(255, 255, 255, 0.15);
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+      user-select: none;
+    }
+
+    body, html {
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background-color: var(--bg-dark);
+      font-family: 'Segoe UI', system-ui, -apple-system, sans-serif;
+      color: var(--text-main);
+    }
+
+    #viewport {
+      position: relative;
+      width: 100vw;
+      height: 100vh;
+      overflow: hidden;
+      cursor: grab;
+      background: #0b0f13;
+    }
+
+    #viewport:active {
+      cursor: grabbing;
+    }
+
+    #scene-canvas {
+      position: absolute;
+      top: 0;
+      left: 0;
+      transform-origin: 0 0;
+      will-change: transform;
+    }
+
+    #scene-image {
+      display: block;
+      width: 100vw;
+      height: 100vh;
+      object-fit: cover;
+      pointer-events: none;
+    }
+
+    /* Mensaje si falta alguna imagen */
+    #error-banner {
+      position: fixed;
+      top: 50%;
+      left: 50%;
+      transform: translate(-50%, -50%);
+      background: rgba(220, 38, 38, 0.92);
+      color: #fff;
+      padding: 18px 24px;
+      border-radius: 12px;
+      font-size: 14px;
+      text-align: center;
+      display: none;
+      z-index: 50;
+      max-width: 420px;
+      line-height: 1.5;
+    }
+
+    .hotspot {
+      position: absolute;
+      transform: translate(-50%, -50%);
+      width: 34px;
+      height: 34px;
+      border-radius: 50%;
+      background: rgba(46, 204, 113, 0.92);
+      border: 3px solid #ffffff;
+      box-shadow: 0 0 0 6px rgba(46, 204, 113, 0.3), 0 4px 12px rgba(0, 0, 0, 0.65);
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-weight: 700;
+      font-size: 14px;
+      color: #0b1911;
+      transition: transform 0.2s ease, background 0.2s ease;
+      z-index: 10;
+    }
+
+    .hotspot:hover {
+      transform: translate(-50%, -50%) scale(1.22);
+      background: #ffffff;
+      color: #0f1419;
+    }
+
+    .hotspot::after {
+      content: attr(data-label);
+      position: absolute;
+      bottom: 42px;
+      left: 50%;
+      transform: translateX(-50%);
+      background: var(--panel-bg);
+      color: var(--text-main);
+      padding: 5px 10px;
+      border-radius: 6px;
+      font-size: 12px;
+      font-weight: 600;
+      white-space: nowrap;
+      border: 1px solid var(--border);
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 0.2s ease;
+    }
+
+    .hotspot:hover::after {
+      opacity: 1;
+    }
+
+    header {
+      position: fixed;
+      top: 16px;
+      left: 16px;
+      right: 16px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding: 12px 20px;
+      background: var(--panel-bg);
+      backdrop-filter: blur(10px);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      z-index: 20;
+    }
+
+    .title-group h1 {
+      font-size: 16px;
+      font-weight: 700;
+      color: var(--accent);
+    }
+
+    .title-group p {
+      font-size: 12px;
+      color: var(--text-muted);
+      margin-top: 2px;
+    }
+
+    .badge-3d {
+      font-size: 11px;
+      font-family: monospace;
+      padding: 5px 10px;
+      background: rgba(46, 204, 113, 0.15);
+      border: 1px solid rgba(46, 204, 113, 0.4);
+      border-radius: 6px;
+      color: var(--accent);
+    }
+
+    #info-card {
+      position: fixed;
+      top: 86px;
+      right: 16px;
+      width: 330px;
+      background: var(--panel-bg);
+      backdrop-filter: blur(12px);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 18px;
+      z-index: 20;
+      display: none;
+      box-shadow: 0 10px 30px rgba(0, 0, 0, 0.55);
+    }
+
+    #info-card.active {
+      display: block;
+    }
+
+    #info-card-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 10px;
+      border-bottom: 1px solid var(--border);
+      padding-bottom: 8px;
+    }
+
+    #info-card-title {
+      font-size: 15px;
+      font-weight: 700;
+      color: var(--accent);
+    }
+
+    #close-card {
+      background: none;
+      border: none;
+      color: var(--text-muted);
+      font-size: 18px;
+      cursor: pointer;
+    }
+
+    #info-card-body {
+      font-size: 13px;
+      line-height: 1.55;
+      color: var(--text-main);
+    }
+
+    #info-card-specs {
+      margin-top: 10px;
+      padding-top: 8px;
+      border-top: 1px dashed var(--border);
+      font-size: 11.5px;
+      color: var(--text-muted);
+      font-family: monospace;
+    }
+
+    footer {
+      position: fixed;
+      bottom: 16px;
+      left: 50%;
+      transform: translateX(-50%);
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      padding: 10px 16px;
+      background: var(--panel-bg);
+      backdrop-filter: blur(10px);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      z-index: 20;
+    }
+
+    .scene-btn, .ctrl-btn {
+      background: rgba(255, 255, 255, 0.08);
+      color: var(--text-main);
+      border: 1px solid var(--border);
+      padding: 8px 14px;
+      border-radius: 8px;
+      font-size: 13px;
+      font-weight: 600;
+      cursor: pointer;
+    }
+
+    .scene-btn.active {
+      background: var(--accent);
+      color: #0b1911;
+      border-color: var(--accent);
+    }
+
+    .divider {
+      width: 1px;
+      height: 24px;
+      background: var(--border);
+      margin: 0 4px;
+    }
+
+    .hint {
+      position: fixed;
+      bottom: 74px;
+      left: 50%;
+      transform: translateX(-50%);
+      font-size: 11.5px;
+      color: var(--text-muted);
+      background: rgba(15, 20, 25, 0.85);
+      padding: 5px 14px;
+      border-radius: 20px;
+      pointer-events: none;
+      z-index: 15;
+      white-space: nowrap;
+    }
+  </style>
+</head>
+<body>
+
+  <header>
+    <div class="title-group">
+      <h1>PROYECTO: ECO-PUNTO VERDE — PUENTE RÍO CHANCHAS</h1>
+      <p>Recuperación Ambiental y Mobiliario Sostenible • Huancán - Huayucachi</p>
+    </div>
+    <div class="badge-3d">VISOR 3D INTERACTIVO • BLENDER CYCLES</div>
+  </header>
+
+  <div id="error-banner"></div>
+
+  <div id="viewport">
+    <div id="scene-canvas">
+      <img id="scene-image" src="" alt="Vista 3D Eco-Punto Verde" />
+      <div id="hotspots-layer"></div>
+    </div>
+  </div>
+
+  <aside id="info-card">
+    <div id="info-card-header">
+      <span id="info-card-title">Título del Elemento</span>
+      <button id="close-card" title="Cerrar">&times;</button>
+    </div>
+    <div id="info-card-body">Descripción técnica del módulo.</div>
+    <div id="info-card-specs">Dimensiones / Material</div>
+  </aside>
+
+  <div class="hint">🖱️ Mantén clic izquierdo y arrastra para recorrer • Rueda del mouse para acercar • Clic en los puntos verdes</div>
+
+  <footer>
+    <button class="scene-btn active" data-scene="0">1. Vista General</button>
+    <button class="scene-btn" data-scene="1">2. Recorrido Peatonal</button>
+    <button class="scene-btn" data-scene="2">3. Vista desde Puente</button>
+    <div class="divider"></div>
+    <button class="ctrl-btn" id="zoom-in" title="Acercar">+</button>
+    <button class="ctrl-btn" id="zoom-out" title="Alejar">−</button>
+    <button class="ctrl-btn" id="reset-view" title="Vista Completa">Vista Completa</button>
+  </footer>
+
+  <script>
+    const scenes = [
+      {
+        baseName: "vista1",
+        hotspots: [
+          {
+            x: 19, y: 58, num: "1",
+            label: "Compuerta y Caída de Agua",
+            title: "Compuerta Hidráulica y Mural Ribereño",
+            desc: "Estructura de control hídrico del Río Chanchas integrada visualmente al entorno paisajístico, conservando las expresiones culturales locales en el muro de concreto.",
+            specs: "Infraestructura existente rehabilitada"
+          },
+          {
+            x: 44, y: 67, num: "2",
+            label: "Estación de Segregación (3 Tachos)",
+            title: "Módulo de Reciclaje Diferenciado",
+            desc: "Tres contenedores instalados sobre base nivelada de concreto: Azul (papel y cartón), Marrón (residuos orgánicos) y Verde (vidrio y aprovechables) para evitar arrojo al río.",
+            specs: "Plataforma: 3.20 m × 1.50 m | Código de colores NTP"
+          },
+          {
+            x: 35, y: 74, num: "3",
+            label: "Maceteros Ecológicos Dálmata",
+            title: "Jardineras Escultóricas Recicladas",
+            desc: "Maceteros decorativos con diseño de perrito dálmata fabricados con materiales reutilizados, sembrados con flores y plantas ornamentales para embellecer el malecón.",
+            specs: "3 unidades distribuidas a lo largo del sendero"
+          },
+          {
+            x: 27, y: 73, num: "4",
+            label: "Letreros Educativos Ambientales",
+            title: "Señalética de Concientización",
+            desc: "Paneles de madera ubicados estratégicamente al inicio y medio del recorrido con mensajes gráficos sobre el cuidado del agua y la correcta segregación.",
+            specs: "Madera tratada | Altura: 1.80 m"
+          },
+          {
+            x: 74, y: 70, num: "5",
+            label: "Zona de Descanso y Picnic",
+            title: "Bancas y Mesas de Madera Reciclada",
+            desc: "Área recreativa familiar equipada con bancas lineales y mesas picnic de madera para que los visitantes disfruten del paisaje sin invadir ni contaminar las áreas verdes.",
+            specs: "2 mesas picnic + 3 bancas laterales"
+          },
+          {
+            x: 80, y: 36, num: "6",
+            label: "Puente Ferroviario Río Chanchas",
+            title: "Puente Metálico Histórico",
+            desc: "Hito arquitectónico que conecta Huancán y Huayucachi, articulando el corredor turístico y ecológico de ambas márgenes del río.",
+            specs: "Estructura reticulada de acero"
+          }
+        ]
+      },
+      {
+        baseName: "vista2",
+        hotspots: [
+          {
+            x: 22, y: 68, num: "1",
+            label: "Punto Inicial de Acopio",
+            title: "Acceso y Tachos de Segregación",
+            desc: "Ubicación estratégica junto al ingreso del sendero de grava para captar los residuos apenas ingresan los visitantes.",
+            specs: "Acceso libre peatonal"
+          },
+          {
+            x: 58, y: 63, num: "2",
+            label: "Corredor Verde y Descanso",
+            title: "Paseo Peatonal Arborizado",
+            desc: "Sendero permeable de grava flanqueado por áreas verdes, maceteros ornamentales y bancas orientadas hacia el cauce del río.",
+            specs: "Ancho de sendero: 2.20 m"
+          }
+        ]
+      },
+      {
+        baseName: "vista3",
+        hotspots: [
+          {
+            x: 68, y: 62, num: "1",
+            label: "Estribo del Puente y Zona Familiar",
+            title: "Integración Bajo el Puente Ferroviario",
+            desc: "Aprovechamiento ordenado del espacio contiguo al puente para zonas de estancia familiar y circulación segura.",
+            specs: "Área recreativa integrada"
+          },
+          {
+            x: 24, y: 54, num: "2",
+            label: "Vista hacia la Compuerta",
+            title: "Conexión Visual del Malecón",
+            desc: "Perspectiva limpia desde el puente hasta la caída de agua, libre de acumulación de residuos.",
+            specs: "Tramo intervenido continuo"
+          }
+        ]
+      }
+    ];
+
+    const viewport = document.getElementById("viewport");
+    const canvas = document.getElementById("scene-canvas");
+    const sceneImg = document.getElementById("scene-image");
+    const hotspotsLayer = document.getElementById("hotspots-layer");
+    const infoCard = document.getElementById("info-card");
+    const errorBanner = document.getElementById("error-banner");
+
+    // Inicia en 1.35x para que el arrastre con el mouse funcione inmediatamente
+    let scale = 1.35;
+    let posX = -(window.innerWidth * 0.17);
+    let posY = -(window.innerHeight * 0.17);
+    let isDragging = false;
+    let startX = 0;
+    let startY = 0;
+
+    function updateTransform() {
+      const maxOffsetX = Math.max(0, window.innerWidth * scale - window.innerWidth);
+      const maxOffsetY = Math.max(0, window.innerHeight * scale - window.innerHeight);
+      posX = Math.min(0, Math.max(-maxOffsetX, posX));
+      posY = Math.min(0, Math.max(-maxOffsetY, posY));
+      canvas.style.transform = `translate(${posX}px, ${posY}px) scale(${scale})`;
+    }
+
+    // Prueba automáticamente .jpg, .jpeg y .png
+    function setImageWithFallback(baseName) {
+      const extensions = [".jpg", ".jpeg", ".png", ".JPG", ".JPEG", ".PNG"];
+      let attempt = 0;
+      errorBanner.style.display = "none";
+
+      function tryNext() {
+        if (attempt >= extensions.length) {
+          errorBanner.innerHTML = `No se encontró la imagen <strong>${baseName}</strong> en la carpeta.<br>Asegúrate de guardarla en la misma carpeta que <code>index.html</code>.`;
+          errorBanner.style.display = "block";
+          return;
+        }
+        sceneImg.src = baseName + extensions[attempt];
+        attempt++;
+      }
+
+      sceneImg.onerror = tryNext;
+      tryNext();
+    }
+
+    function loadScene(index) {
+      const scene = scenes[index];
+      setImageWithFallback(scene.baseName);
+      hotspotsLayer.innerHTML = "";
+      infoCard.classList.remove("active");
+
+      // Vista inicial ligeramente ampliada para poder arrastrar libremente
+      scale = 1.35;
+      posX = -(window.innerWidth * 0.17);
+      posY = -(window.innerHeight * 0.17);
+      updateTransform();
+
+      scene.hotspots.forEach(spot => {
+        const btn = document.createElement("button");
+        btn.className = "hotspot";
+        btn.style.left = spot.x + "%";
+        btn.style.top = spot.y + "%";
+        btn.textContent = spot.num;
+        btn.setAttribute("data-label", spot.label);
+
+        btn.addEventListener("click", (e) => {
+          e.stopPropagation();
+          document.getElementById("info-card-title").textContent = spot.title;
+          document.getElementById("info-card-body").textContent = spot.desc;
+          document.getElementById("info-card-specs").textContent = spot.specs;
+          infoCard.classList.add("active");
+        });
+
+        hotspotsLayer.appendChild(btn);
+      });
+
+      document.querySelectorAll(".scene-btn").forEach((b, i) => {
+        b.classList.toggle("active", i === index);
+      });
+    }
+
+    viewport.addEventListener("mousedown", (e) => {
+      if (e.target.classList.contains("hotspot")) return;
+      e.preventDefault();
+      isDragging = true;
+      startX = e.clientX - posX;
+      startY = e.clientY - posY;
+    });
+
+    window.addEventListener("mousemove", (e) => {
+      if (!isDragging) return;
+      posX = e.clientX - startX;
+      posY = e.clientY - startY;
+      updateTransform();
+    });
+
+    window.addEventListener("mouseup", () => {
+      isDragging = false;
+    });
+
+    viewport.addEventListener("wheel", (e) => {
+      e.preventDefault();
+      const zoomFactor = e.deltaY < 0 ? 1.18 : 0.85;
+      const newScale = Math.min(3.5, Math.max(1, scale * zoomFactor));
+
+      const rect = viewport.getBoundingClientRect();
+      const mouseX = e.clientX - rect.left;
+      const mouseY = e.clientY - rect.top;
+
+      posX = mouseX - (mouseX - posX) * (newScale / scale);
+      posY = mouseY - (mouseY - posY) * (newScale / scale);
+      scale = newScale;
+      updateTransform();
+    }, { passive: false });
+
+    document.getElementById("zoom-in").addEventListener("click", () => {
+      scale = Math.min(3.5, scale * 1.25);
+      updateTransform();
+    });
+
+    document.getElementById("zoom-out").addEventListener("click", () => {
+      scale = Math.max(1, scale / 1.25);
+      updateTransform();
+    });
+
+    document.getElementById("reset-view").addEventListener("click", () => {
+      scale = 1;
+      posX = 0;
+      posY = 0;
+      updateTransform();
+    });
+
+    document.getElementById("close-card").addEventListener("click", () => {
+      infoCard.classList.remove("active");
+    });
+
+    document.querySelectorAll(".scene-btn").forEach(btn => {
+      btn.addEventListener("click", () => {
+        loadScene(Number(btn.dataset.scene));
+      });
+    });
+
+    loadScene(0);
+  </script>
+</body>
+</html>
